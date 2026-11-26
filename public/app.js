@@ -547,7 +547,12 @@ function download(name, text, type) {
   setTimeout(() => URL.revokeObjectURL(a.href), 1000);
 }
 function dropsCsv() {
-  const q = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`;
+  // Prefix ' on cells Excel would read as a formula (anyone with the access key can type item names/remarks).
+  const q = (v) => {
+    const s = String(v ?? '');
+    const safe = /^[=+\-@\t\r]/.test(s) ? "'" + s : s;
+    return `"${safe.replace(/"/g, '""')}"`;
+  };
   const head = ['date', 'party', 'boss', 'item', 'status', 'holder', 'currency', 'price', 'fee_pct', 'net', 'members', 'unpaid', 'remark'];
   const lines = [head.join(',')];
   for (const d of S.data.drops) {
