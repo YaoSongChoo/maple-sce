@@ -1,0 +1,21 @@
+Boss pictures. One file per boss name, all difficulties share it.
+Formats tried in order: .png, .webp, .jpg. Square images look best (shown cropped to a square).
+Missing file = letter badge. Refresh the page after adding files (Ctrl+Shift+R).
+Local dev: restart `npm run dev` after adding files (WSL does not see new files in /mnt/c).
+Current pictures: "Boss UI" art from https://maplestorywiki.net (Nexon game art), cropped to 160x160 bottom square.
+Custom bosses: lowercase name, spaces and symbols become dashes.
+
+lotus.png   (Lotus)
+damien.png   (Damien)
+guardian-angel-slime.png   (Guardian Angel Slime)
+lucid.png   (Lucid)
+will.png   (Will)
+gloom.png   (Gloom)
+verus-hilla.png   (Verus Hilla)
+darknell.png   (Darknell)
+black-mage.png   (Black Mage)
+seren.png   (Seren)
+kalos.png   (Kalos)
+kaling.png   (Kaling)
+limbo.png   (Limbo)
+baldrix.png   (Baldrix)

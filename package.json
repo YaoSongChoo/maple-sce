@@ -1,0 +1,20 @@
+{
+  "name": "maple-sce",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "wrangler dev",
+    "deploy": "wrangler deploy",
+    "db:init:local": "wrangler d1 execute maple-sce --local --file=schema.sql",
+    "db:init:remote": "wrangler d1 execute maple-sce --remote --file=schema.sql",
+    "test": "node --test test/"
+  },
+  "dependencies": {
+    "hono": "^4.13.22"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "^4.20260702.1",
+    "typescript": "^7.0.2",
+    "wrangler": "^4.86.0"
+  }
+}

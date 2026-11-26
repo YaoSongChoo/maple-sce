@@ -1,0 +1,12 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "maple-sce",
+  "main": "src/index.ts",
+  "compatibility_date": "2025-09-01",
+  "assets": { "directory": "./public" },
+  "d1_databases": [
+    // Run `npx wrangler d1 create maple-sce` and paste the database_id here.
+    { "binding": "DB", "database_name": "maple-sce", "database_id": "76db8c89-ea0d-4190-9ff9-61eaaf6b9f76" }
+  ]
+  // Secrets (not in this file): `npx wrangler secret put ACCESS_KEY` and `npx wrangler secret put ADMIN_KEY`
+}
