@@ -1,7 +1,6 @@
 Boss pictures. One file per boss name, all difficulties share it.
 Formats tried in order: .png, .webp, .jpg. Square images look best (shown cropped to a square).
 Missing file = letter badge. Refresh the page after adding files (Ctrl+Shift+R).
-Local dev: restart `npm run dev` after adding files (WSL does not see new files in /mnt/c).
 Current pictures: "Boss UI" art from https://maplestorywiki.net (Nexon game art), cropped to 160x160 bottom square.
 Custom bosses: lowercase name, spaces and symbols become dashes.
 
@@ -15,7 +14,17 @@ verus-hilla.png   (Verus Hilla)
 darknell.png   (Darknell)
 black-mage.png   (Black Mage)
 seren.png   (Seren)
+malicia.png   (Malicia)   - wiki files use the internal misspelling "Malitia"
 kalos.png   (Kalos)
+first-adversary.png   (First Adversary)
 kaling.png   (Kaling)
+radiant-malefic-star.png   (Radiant Malefic Star)   - GMS calls this "Malefic Star"
+bellona.png   (Bellona)
 limbo.png   (Limbo)
 baldrix.png   (Baldrix)
+jupiter.png   (Jupiter)
+
+Sectors (kind = 'sector'):
+bmf.png   (BMF / Blood Moon Forest)   - from MapIcon_RedMoon_Dungeon.png, a 36x35 pixel-art
+          map icon upscaled nearest-neighbour. The wordmark logo was unusable: the "n" of
+          "Moon" is painted behind the moon and cannot be cropped out.

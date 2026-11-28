@@ -99,6 +99,8 @@ const charIgn = (id) => (id ? D.chars.get(id)?.ign : '') || '';
 const bossOrder = (a, b) => (a.custom || 0) - (b.custom || 0) || (b.sort ?? 0) - (a.sort ?? 0);
 const bossLabel = (id) => { const b = D.bosses.get(id); return b ? b.name + (b.difficulty ? ` · ${b.difficulty}` : '') : `#${id}`; };
 const who = (pid, cid) => esc(personName(pid)) + (cid && charIgn(cid) ? ` <span class="muted">— ${esc(charIgn(cid))}</span>` : '');
+/** Sectors (BMF) are run for EXP, not loot: no drops anywhere in the UI. Rows predating `kind` read as bosses. */
+const isSector = (b) => (b?.kind || 'boss') === 'sector';
 const clearMembers = (clearId) => D.membersByClear.get(clearId) || [];
 const clearDrops = (clearId) => D.dropsByClear.get(clearId) || [];
 const isPaid = (dropId, pid) => D.paid.has(`${dropId}:${pid}`);
@@ -110,6 +112,21 @@ const curWeekStart = (offset = 0) => {
   return s;
 };
 const weekKey = (iso) => M.weekStart(iso, D.resetDow, D.resetHour).toISOString();
+/**
+ * Who actually turned up, per boss, in one week: boss_id -> Set(person_id).
+ * A boss with a clear but no members yields an empty Set, so `has(bossId)` still
+ * means "the party did it" while the Set stays the per-person answer.
+ */
+function weekAttendance(partyId, weekIso) {
+  const out = new Map();
+  for (const c of D.clearsByParty.get(partyId) || []) {
+    if (weekKey(c.cleared_at) !== weekIso) continue;
+    let s = out.get(c.boss_id);
+    if (!s) out.set(c.boss_id, (s = new Set()));
+    for (const m of clearMembers(c.id)) s.add(m.person_id);
+  }
+  return out;
+}
 
 /** All unpaid shares. Optionally limited to one party. */
 function debts(partyId = null) {
@@ -199,16 +216,39 @@ function viewHome() {
   const ws = curWeekStart().toISOString();
   const cards = S.data.parties.map((p) => {
     const members = D.membersByParty.get(p.id) || [];
-    const targets = D.bossesByParty.get(p.id) || [];
-    const done = new Set((D.clearsByParty.get(p.id) || []).filter((c) => weekKey(c.cleared_at) === ws).map((c) => c.boss_id));
-    const doneCount = targets.filter((t) => done.has(t.boss_id)).length;
+    // Bosses only. BMF has its own summary on the party page -- see sectorSummary().
+    const targets = (D.bossesByParty.get(p.id) || []).map((t) => D.bosses.get(t.boss_id))
+      .filter((b) => b && !isSector(b)).sort(bossOrder);
+    const attended = weekAttendance(p.id, ws);
+    // Scoped to you when we know who you are, else to the party, so the card still says something.
+    const didIt = (b) => (me ? !!attended.get(b.id)?.has(me.id) : attended.has(b.id));
+    const todo = targets.filter((b) => !didIt(b));
     const open = all.filter((d) => d.clear.party_id === p.id).length;
     const meIn = me && members.some((m) => m.person_id === me.id);
+
+    const icons = targets.length
+      ? `<div class="todo-icons">${targets.map((b) => `<span class="todo-ic ${didIt(b) ? 'done' : ''}" title="${esc(bossLabel(b.id))}${didIt(b) ? ' — done' : ''}">${bossIcon(b.id, 34)}</span>`).join('')}</div>`
+      : '';
+    // Who still needs each one, so you know who to message. Yours is implied, so list the others.
+    const contacts = me && todo.length
+      ? `<div class="todo-list">${todo.map((b) => {
+        const left = members.filter((m) => m.person_id !== me.id && !attended.get(b.id)?.has(m.person_id));
+        return `<div><b>${esc(bossLabel(b.id))}</b> ${left.length
+          ? `<span class="muted">with</span> ${left.map((m) => esc(personName(m.person_id)) + (charIgn(m.default_char_id) ? ` (${esc(charIgn(m.default_char_id))})` : '')).join(', ')}`
+          : '<span class="muted">— everyone else has done it</span>'}</div>`;
+      }).join('')}</div>`
+      : '';
+    const needWho = !me && targets.length
+      ? '<div class="small" style="margin-top:6px"><button type="button" class="link" data-act="actor">Tell me who you are</button> <span class="muted">to see what you still need</span></div>'
+      : '';
+
     return `<a class="panel" href="#/party/${p.id}" style="display:block;color:inherit;text-decoration:none">
       <div class="row between"><h2>${esc(p.name)}</h2>${meIn ? '<span class="chip me">you</span>' : ''}</div>
-      <div class="muted small">${members.length} members · ${targets.length ? `${doneCount}/${targets.length} bosses this week` : 'no target bosses'}</div>
+      <div class="muted small">${members.length} members · ${targets.length
+        ? `${targets.length - todo.length}/${targets.length} bosses${me ? ' by you' : ''} this week`
+        : 'no target bosses'}</div>
+      ${icons}${contacts}${needWho}
       <div class="small" style="margin-top:6px">${open ? `<span class="warn">${open} unpaid share${open > 1 ? 's' : ''}</span>` : '<span class="good">all settled</span>'}</div>
-      <div class="small muted" style="margin-top:6px">${members.slice(0, 8).map((m) => esc(personName(m.person_id))).join(', ')}</div>
     </a>`;
   }).join('');
   return `${mine}
@@ -288,7 +328,20 @@ function partyWeek(p) {
         `<button class="icon" data-act="new-clear" data-party="${p.id}" data-boss="${b.id}" title="Pick members, time, note">Log…</button>`}
     </div>`;
   };
-  const done = targets.filter((t) => byBoss.has(t.id)).length;
+  const bossTargets = targets.filter((b) => !isSector(b));
+  const sectorTargets = targets.filter(isSector);
+  const done = bossTargets.filter((t) => byBoss.has(t.id)).length;
+  const members = D.membersByParty.get(p.id) || [];
+  const attended = weekAttendance(p.id, start.toISOString());
+
+  /** BMF caps per character, so the useful question is who still owes a run -- not what dropped. */
+  const sectorSummary = (b) => {
+    const went = attended.get(b.id) || new Set();
+    return `<div class="sector-who">${members.length
+      ? members.map((m) => `<span class="chip ${went.has(m.person_id) ? 'ran' : 'not-ran'}">${went.has(m.person_id) ? '✅' : '⬜'} ${esc(personName(m.person_id))}${charIgn(m.default_char_id) ? ` <span class="muted">${esc(charIgn(m.default_char_id))}</span>` : ''}</span>`).join('')
+      : '<span class="muted small">No members yet.</span>'}</div>`;
+  };
+
   return `<div class="panel">
     <div class="row between">
       <button class="icon" data-act="week" data-d="-1">◀</button>
@@ -296,8 +349,10 @@ function partyWeek(p) {
         <div class="muted small">${fmtDateTime(start.toISOString())} → ${fmtDateTime(end.toISOString())}</div></div>
       <button class="icon" data-act="week" data-d="1" ${S.weekOffset >= 0 ? 'disabled' : ''}>▶</button>
     </div>
-    <p class="small muted">${targets.length ? `${done}/${targets.length} target bosses cleared` : 'No target bosses. Add them in <a href="#/party/' + p.id + '/setup">Setup</a>.'}</p>
-    <div class="stack">${targets.map((b) => line(b, true)).join('')}${extra.map((id) => line(D.bosses.get(id), false)).join('')}</div>
+    <p class="small muted">${bossTargets.length ? `${done}/${bossTargets.length} target bosses cleared` : 'No target bosses. Add them in <a href="#/party/' + p.id + '/setup">Setup</a>.'}</p>
+    <div class="stack">${bossTargets.map((b) => line(b, true)).join('')}${extra.map((id) => line(D.bosses.get(id), false)).join('')}</div>
+    ${sectorTargets.length ? `<h3 class="group-head">Sectors</h3>
+      <div class="stack">${sectorTargets.map((b) => `${line(b, true)}${sectorSummary(b)}`).join('')}</div>` : ''}
   </div>`;
 }
 
@@ -405,10 +460,17 @@ function partySetup(p) {
       <p class="muted small">Person not in the list? Add them and their characters in <a href="#/people">People</a> first.</p>
     </div>
     <div class="panel"><h2>Target bosses</h2>
-      <div class="boss-grid">${targets.map((b) => `<div class="boss-tile on">${bossTileInner(b)}<button class="link boss-x" data-act="rm-boss" data-party="${p.id}" data-boss="${b.id}" title="Remove">✕</button></div>`).join('') || '<span class="muted small">None yet.</span>'}</div>
+      ${[['', targets.filter((b) => !isSector(b))], ['Sectors', targets.filter(isSector)]]
+        .filter(([, list], i) => list.length || i === 0)
+        .map(([head, list]) => `${head ? `<h3 class="group-head">${head}</h3>` : ''}
+          <div class="boss-grid">${list.map((b) => `<div class="boss-tile on">${bossTileInner(b)}<button class="link boss-x" data-act="rm-boss" data-party="${p.id}" data-boss="${b.id}" title="Remove">✕</button></div>`).join('') || '<span class="muted small">None yet.</span>'}</div>`).join('')}
       <details style="margin-top:10px" ${targets.length ? '' : 'open'}><summary>Add target boss (tap to add)</summary>
-        <div class="boss-grid">${S.data.bosses.filter((b) => !targets.includes(b)).map((b) =>
-          `<button type="button" class="boss-tile" data-act="add-target" data-party="${p.id}" data-boss="${b.id}">${bossTileInner(b)}</button>`).join('')}</div>
+        ${[['', 'boss'], ['Sectors', 'sector']].map(([head, kind]) => {
+          const list = S.data.bosses.filter((b) => !targets.includes(b) && (kind === 'sector') === isSector(b));
+          return list.length ? `${head ? `<h3 class="group-head">${head}</h3>` : ''}
+            <div class="boss-grid">${list.map((b) =>
+              `<button type="button" class="boss-tile" data-act="add-target" data-party="${p.id}" data-boss="${b.id}">${bossTileInner(b)}</button>`).join('')}</div>` : '';
+        }).join('')}
       </details>
       <details style="margin-top:8px"><summary>Boss missing? Add custom boss</summary>
         <form data-form="custom-boss" data-party="${p.id}" class="row" style="margin-top:6px">
@@ -465,8 +527,9 @@ function viewClear(r) {
       ${c.note ? `<p class="small">📝 ${esc(c.note)}</p>` : ''}
       <div class="row" style="margin-top:8px">${ms.map((m) => `<span class="chip">${who(m.person_id, m.char_id)}${m.shares > 1 ? ` ×${m.shares}` : ''}</span>`).join('')}</div>
     </div>
+    ${isSector(D.bosses.get(c.boss_id)) ? '' : `
     <div class="row between" style="margin:14px 0 8px"><h2>Drops</h2><button class="primary" data-act="new-drop" data-id="${c.id}">+ Add drop</button></div>
-    ${dropHtml || '<div class="panel muted">No drops yet.</div>'}`;
+    ${dropHtml || '<div class="panel muted">No drops yet.</div>'}`}`;
 }
 
 // ================= people =================
@@ -798,6 +861,12 @@ const acts = {
     const partyId = Number(el.dataset.party), bossId = Number(el.dataset.boss);
     const members = (D.membersByParty.get(partyId) || []).map((m) => ({ person_id: m.person_id, char_id: m.default_char_id, shares: 1 }));
     if (!members.length) return toast('Party has no members. Add them in Setup.', true);
+    // Sectors never drop anything splittable, so skip the "any drop?" step entirely.
+    if (isSector(D.bosses.get(bossId))) {
+      return run(() => api('POST', '/clears', {
+        party_id: partyId, boss_id: bossId, cleared_at: new Date().toISOString(), note: '', members,
+      }), `${bossLabel(bossId)} run logged ✅`);
+    }
     dropModal({ quick: { partyId, bossId, members } });
   },
   'add-drop-block': () => addDropBlock && addDropBlock(),

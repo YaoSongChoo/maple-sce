@@ -97,7 +97,7 @@ app.get('/api/data', async (c) => {
     q('SELECT key, value FROM settings'),
     q('SELECT id, name FROM persons WHERE deleted_at IS NULL ORDER BY name COLLATE NOCASE'),
     q('SELECT id, person_id, ign, job FROM characters WHERE deleted_at IS NULL ORDER BY ign COLLATE NOCASE'),
-    q('SELECT id, name, difficulty, custom, sort, drops FROM bosses ORDER BY custom, sort DESC, name, difficulty'),
+    q('SELECT id, name, difficulty, custom, sort, drops, kind FROM bosses ORDER BY custom, sort DESC, name, difficulty'),
     q('SELECT id, name FROM parties WHERE deleted_at IS NULL ORDER BY name COLLATE NOCASE'),
     q('SELECT party_id, person_id, default_char_id FROM party_members'),
     q('SELECT party_id, boss_id FROM party_bosses'),

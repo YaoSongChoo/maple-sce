@@ -32,6 +32,7 @@ CREATE TABLE IF NOT EXISTS bosses (
   custom     INTEGER NOT NULL DEFAULT 0,
   sort       INTEGER NOT NULL DEFAULT 1000,
   drops      TEXT NOT NULL DEFAULT '[]',   -- JSON array of common split drops
+  kind       TEXT NOT NULL DEFAULT 'boss', -- boss | sector (sectors have no drops)
   UNIQUE (name, difficulty)
 );
 
@@ -155,3 +156,29 @@ INSERT OR IGNORE INTO bosses (name, difficulty, sort, drops) VALUES
   ('Limbo', 'Hard', 221, '[]'),
   ('Baldrix', 'Normal', 230, '[]'),
   ('Baldrix', 'Hard', 231, '[]');
+
+-- Bosses added 2026-11-28. MapleSEA naming (GMS strings differ: "Malefic Star",
+-- "Original Sin of Pride"). Drop lists hold only TRADEABLE loot worth splitting --
+-- the Eternal Armor Boxes and Chaos Pitched Accessory Boxes are untradeable, so
+-- they are deliberately absent. Easy/Normal tiers drop no unique equipment.
+-- Sort values slot into the gaps left by the block above, so nothing is renumbered.
+INSERT OR IGNORE INTO bosses (name, difficulty, sort, drops) VALUES
+  ('Malicia', 'Normal', 195, '[]'),
+  ('Malicia', 'Extreme', 196, '["Maliciaroid"]'),
+  ('First Adversary', 'Easy', 204, '[]'),
+  ('First Adversary', 'Normal', 205, '[]'),
+  ('First Adversary', 'Hard', 206, '["Adversaryroid","Immortal Legacy"]'),
+  ('First Adversary', 'Extreme', 207, '["Adversaryroid","Immortal Legacy","Exceptional Hammer"]'),
+  ('Radiant Malefic Star', 'Normal', 214, '[]'),
+  ('Radiant Malefic Star', 'Hard', 215, '["Maleficroid","Blissful Nightmare"]'),
+  ('Bellona', 'Easy', 216, '[]'),
+  ('Bellona', 'Normal', 217, '[]'),
+  ('Bellona', 'Hard', 218, '["Bellonaroid","Sanguinary Spirit"]'),
+  ('Jupiter', 'Normal', 240, '[]'),
+  ('Jupiter', 'Hard', 241, '["Jupiteroid","Sin of Arrogance"]');
+
+-- Sectors. Not bosses: run for EXP and progression, nothing drops that is worth
+-- splitting, so the drops UI is hidden for these. No difficulty -- you can tell
+-- which tier you ran from the character you took.
+INSERT OR IGNORE INTO bosses (name, difficulty, kind, sort, drops) VALUES
+  ('BMF', '', 'sector', 250, '[]');
