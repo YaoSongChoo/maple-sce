@@ -488,6 +488,12 @@ function partySetup(p) {
       <form data-form="rename-party" data-party="${p.id}" class="row">
         <input name="name" value="${esc(p.name)}" required maxlength="40" class="spacer"><button>Rename</button>
       </form>
+      <div class="row between" style="margin-top:12px">
+        ${S.data.admin
+          ? `<button class="icon danger" data-act="del-party" data-id="${p.id}" data-back="1">Delete this party</button>
+             <span class="muted small">Soft delete — restore it from <a href="#/admin">Admin</a>.</span>`
+          : `<span class="muted small">Deleting a party needs the admin key. Unlock it in <a href="#/admin">Admin</a>.</span>`}
+      </div>
     </div>`;
 }
 
@@ -912,8 +918,13 @@ const acts = {
     (f) => run(() => api('PATCH', `/characters/${c.id}`, { ign: f.ign.value, job: f.job.value }), 'Saved'));
   },
   'del-char': (el) => confirm(`Remove character ${charIgn(Number(el.dataset.id))}?`) && run(() => api('DELETE', `/characters/${el.dataset.id}`), 'Removed'),
-  'del-party': (el) => confirm(`Delete party ${D.parties.get(Number(el.dataset.id))?.name}? You can restore it below.`) &&
-    run(async () => { await api('DELETE', `/parties/${el.dataset.id}`); adminCache = null; }, 'Party deleted'),
+  // data-back: deleting from the party's own Setup page, so leave before the page 404s.
+  'del-party': (el) => confirm(`Delete party ${D.parties.get(Number(el.dataset.id))?.name}? You can restore it from Admin.`) &&
+    run(async () => {
+      await api('DELETE', `/parties/${el.dataset.id}`);
+      adminCache = null;
+      if (el.dataset.back) location.hash = '#/';
+    }, 'Party deleted'),
   restore: (el) => run(async () => { await api('POST', '/admin/restore', { table: el.dataset.table, id: Number(el.dataset.id) }); adminCache = null; }, 'Restored'),
   'admin-logout': () => { S.adminKey = ''; LS.removeItem('adminKey'); adminCache = null; run(async () => {}); },
   'export-json': async () => {
