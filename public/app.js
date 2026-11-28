@@ -242,7 +242,11 @@ function viewHome() {
       ? '<div class="small" style="margin-top:6px"><button type="button" class="link" data-act="actor">Tell me who you are</button> <span class="muted">to see what you still need</span></div>'
       : '';
 
-    return `<a class="panel" href="#/party/${p.id}" style="display:block;color:inherit;text-decoration:none">
+    // Red while anything is outstanding, green once the week is done. A party with no
+    // targets is neither -- it is unconfigured, not finished.
+    const edge = !targets.length ? '' : todo.length ? ' week-todo' : ' week-done';
+
+    return `<a class="panel${edge}" href="#/party/${p.id}" style="display:block;color:inherit;text-decoration:none">
       <div class="row between"><h2>${esc(p.name)}</h2>${meIn ? '<span class="chip me">you</span>' : ''}</div>
       <div class="muted small">${members.length} members · ${targets.length
         ? `${targets.length - todo.length}/${targets.length} bosses${me ? ' by you' : ''} this week`

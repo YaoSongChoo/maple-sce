@@ -140,3 +140,9 @@ fieldset.drop-block { border: 1px solid var(--line); border-radius: var(--radius
 .sector-who { display: flex; flex-wrap: wrap; gap: 6px; padding: 2px 10px 8px; }
 .sector-who .chip.ran { border-color: var(--good); }
 .sector-who .chip.not-ran { border-style: dashed; }
+
+/* Party card edge: red while bosses are outstanding this week, green when the
+   week is done. Scoped to you, like the count and icons above it. A party with
+   no target bosses stays neutral -- that is unconfigured, not finished. */
+.panel.week-todo { border-color: var(--bad); }
+.panel.week-done { border-color: var(--good); }
