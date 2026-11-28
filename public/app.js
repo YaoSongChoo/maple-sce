@@ -161,6 +161,13 @@ function earnings(clears) {
 
 const sumByCur = (rows) => rows.reduce((t, r) => ((t[r.currency] = (t[r.currency] || 0) + r.amount), t), {});
 const curTotals = (t) => ['MESO', 'SGD'].filter((c) => t[c]).map((c) => amt(t[c], c)).join(' + ') || '<span class="muted">0</span>';
+/**
+ * Flat "12.5b meso" / "S$4.00" / "12.5b meso + S$4.00" for places that cannot take
+ * the interactive amt() widget. Meso and SGD stay separate -- they are never added.
+ */
+const debtLabel = (t) => ['MESO', 'SGD'].filter((c) => t[c])
+  .map((c) => esc(M.fmtShort(t[c], c)) + (c === 'MESO' ? ' meso' : ''))
+  .join(' + ');
 
 // ================= routing =================
 function route() {
@@ -223,7 +230,7 @@ function viewHome() {
     // Scoped to you when we know who you are, else to the party, so the card still says something.
     const didIt = (b) => (me ? !!attended.get(b.id)?.has(me.id) : attended.has(b.id));
     const todo = targets.filter((b) => !didIt(b));
-    const open = all.filter((d) => d.clear.party_id === p.id).length;
+    const owedSums = sumByCur(all.filter((d) => d.clear.party_id === p.id));
     const meIn = me && members.some((m) => m.person_id === me.id);
 
     const icons = targets.length
@@ -252,8 +259,11 @@ function viewHome() {
         ? `${targets.length - todo.length}/${targets.length} bosses${me ? ' by you' : ''} this week`
         : 'no target bosses'}</div>
       ${icons}${contacts}${needWho}
-      <!-- Mirrors the "N unpaid shares" wording: this line is about money, not bosses. -->
-      <div class="small" style="margin-top:6px">${open ? `<span class="warn">${open} unpaid share${open > 1 ? 's' : ''}</span>` : '<span class="good">No unpaid shares</span>'}</div>
+      <!-- Money, not bosses. Plain text, not amt(): the card is one big <a>, so an
+           interactive amount inside it would navigate instead of expanding. -->
+      <div class="small" style="margin-top:6px">${debtLabel(owedSums)
+        ? `<span class="warn">${debtLabel(owedSums)} in debt</span>`
+        : '<span class="good">No meso in debt</span>'}</div>
     </a>`;
   }).join('');
   return `${mine}
