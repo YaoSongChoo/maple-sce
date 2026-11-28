@@ -252,7 +252,8 @@ function viewHome() {
         ? `${targets.length - todo.length}/${targets.length} bosses${me ? ' by you' : ''} this week`
         : 'no target bosses'}</div>
       ${icons}${contacts}${needWho}
-      <div class="small" style="margin-top:6px">${open ? `<span class="warn">${open} unpaid share${open > 1 ? 's' : ''}</span>` : '<span class="good">all settled</span>'}</div>
+      <!-- Mirrors the "N unpaid shares" wording: this line is about money, not bosses. -->
+      <div class="small" style="margin-top:6px">${open ? `<span class="warn">${open} unpaid share${open > 1 ? 's' : ''}</span>` : '<span class="good">No unpaid shares</span>'}</div>
     </a>`;
   }).join('');
   return `${mine}
