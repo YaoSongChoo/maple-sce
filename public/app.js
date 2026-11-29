@@ -287,9 +287,9 @@ function viewHome() {
 function viewParty(r) {
   const p = D.parties.get(r.id);
   if (!p) return '<p>Party not found. <a href="#/">Back</a></p>';
-  const tab = r.tab || 'owed';
-  const tabs = [['owed', 'Who owes'], ['week', 'This week'], ['clears', 'Clears'], ['stats', 'Stats'], ['setup', 'Setup']];
-  const body = { owed: partyOwed, week: partyWeek, clears: partyClears, stats: partyStats, setup: partySetup }[tab] || partyOwed;
+  const tab = r.tab || 'week';
+  const tabs = [['week', 'This week'], ['clears', 'Clears'], ['owed', 'Who owes'], ['stats', 'Stats'], ['setup', 'Setup']];
+  const body = { owed: partyOwed, week: partyWeek, clears: partyClears, stats: partyStats, setup: partySetup }[tab] || partyWeek;
   return `<div class="row between"><h1>${esc(p.name)}</h1>
       <button class="primary" data-act="new-clear" data-party="${p.id}">+ Log clear</button></div>
     <nav class="tabs">${tabs.map(([k, l]) => `<a href="#/party/${p.id}/${k}" class="${k === tab ? 'on' : ''}">${l}</a>`).join('')}</nav>
