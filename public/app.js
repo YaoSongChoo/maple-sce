@@ -253,7 +253,7 @@ function viewHome() {
     // targets is neither -- it is unconfigured, not finished.
     const edge = !targets.length ? '' : todo.length ? ' week-todo' : ' week-done';
 
-    return `<a class="panel${edge}" href="#/party/${p.id}" style="display:block;color:inherit;text-decoration:none">
+    return { meIn, html: `<a class="panel${edge}" href="#/party/${p.id}" style="display:block;color:inherit;text-decoration:none">
       <div class="row between"><h2>${esc(p.name)}</h2>${meIn ? '<span class="chip me">you</span>' : ''}</div>
       <div class="muted small">${members.length} members · ${targets.length
         ? `${targets.length - todo.length}/${targets.length} bosses${me ? ' by you' : ''} this week`
@@ -264,17 +264,23 @@ function viewHome() {
       <div class="small" style="margin-top:6px">${debtLabel(owedSums)
         ? `<span class="warn">${debtLabel(owedSums)} in debt</span>`
         : '<span class="good">No meso in debt</span>'}</div>
-    </a>`;
-  }).join('');
+    </a>` };
+  });
+  const grid = (cs, empty) => `<div class="grid" style="margin-top:10px">${cs.map((c) => c.html).join('') || `<p class="muted">${empty}</p>`}</div>`;
+  // Yours first, then everyone else's. Without knowing who you are there is no split to make.
+  const sections = me
+    ? `<h2 style="margin-top:14px">Your parties</h2>${grid(cards.filter((c) => c.meIn), 'You are not in any party yet.')}
+      <h2 style="margin-top:18px">Other parties</h2>${grid(cards.filter((c) => !c.meIn), 'No other parties.')}`
+    : grid(cards, 'No parties yet.');
   return `${mine}
     <div class="row between"><h1>Parties</h1></div>
-    <div class="grid" style="margin-top:10px">${cards || '<p class="muted">No parties yet.</p>'}</div>
-    <div class="panel" style="margin-top:12px">
+    <div class="panel" style="margin-top:10px">
       <form data-form="new-party" class="row">
         <input name="name" placeholder="New party name" required maxlength="40" class="spacer">
         <button class="primary">Create party</button>
       </form>
-    </div>`;
+    </div>
+    ${sections}`;
 }
 
 // ================= party =================
