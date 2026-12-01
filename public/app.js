@@ -291,16 +291,19 @@ function viewHome() {
   }
   const ws = curWeekStart().toISOString();
   const left = bossesLeft(me, ws);
+  const runs = sectorRuns(ws);
   const cards = S.data.parties.map((p) => {
     const members = D.membersByParty.get(p.id) || [];
-    // Bosses only. BMF has its own summary on the party page -- see sectorSummary().
+    // Bosses and sectors (BMF) alike.
     const targets = (D.bossesByParty.get(p.id) || []).map((t) => D.bosses.get(t.boss_id))
-      .filter((b) => b && !isSector(b)).sort(bossOrder);
+      .filter(Boolean).sort(bossOrder);
     const attended = weekAttendance(p.id, ws);
     const meIn = !!me && members.some((m) => m.person_id === me.id);
     // Scoped to you in your own parties; anywhere else (or when we don't know who you are)
-    // scoped to the party -- you can't owe a boss to a party you're not in.
-    const didIt = (b) => (meIn ? !!attended.get(b.id)?.has(me.id) : attended.has(b.id));
+    // scoped to the party -- you can't owe a boss to a party you're not in. A sector you
+    // ran with any party counts here too, as in bossesLeft().
+    const didIt = (b) => (!meIn ? attended.has(b.id)
+      : isSector(b) ? !!runs.get(b.id)?.has(me.id) : !!attended.get(b.id)?.has(me.id));
     const todo = targets.filter((b) => !didIt(b));
     const owedSums = sumByCur(all.filter((d) => d.clear.party_id === p.id));
 
@@ -318,8 +321,8 @@ function viewHome() {
     return { meIn, html: `<a class="panel${edge}" href="#/party/${p.id}" style="display:block;color:inherit;text-decoration:none">
       <div class="row between"><h2>${esc(p.name)}</h2>${meIn ? '<span class="chip me">you</span>' : ''}</div>
       <div class="muted small">${members.length} members · ${targets.length
-        ? `${targets.length - todo.length}/${targets.length} bosses${meIn ? ' by you' : ''} this week`
-        : 'no target bosses'}</div>
+        ? `${targets.length - todo.length}/${targets.length}${meIn ? ' by you' : ''} this week`
+        : 'no targets'}</div>
       ${icons}${needWho}
       <!-- Money, not bosses. Plain text, not amt(): the card is one big <a>, so an
            interactive amount inside it would navigate instead of expanding. -->
