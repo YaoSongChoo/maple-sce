@@ -255,7 +255,18 @@ function weekList(me, ws) {
   if (!bossRows.length && !sectorRows.length) {
     return `<div class="panel"><h2>This week</h2><p class="muted small">None of your parties has targets yet. Add them on the party's Setup tab.</p></div>`;
   }
-  const byOrder = (x, y) => bossOrder(x.b, y.b) || x.p.name.localeCompare(y.p.name);
+  // Grouped by the character you take (the one "You:" shows), then boss order, then party.
+  // Rows without a character go last.
+  const charOf = (r) => {
+    const run = r.doneWith !== null && myRun(r.doneWith, r.b.id);
+    const mine = run ? clearMembers(run.id).find((m) => m.person_id === me.id) : r.members.find((m) => m.person_id === me.id);
+    return charIgn(run ? mine?.char_id : mine?.default_char_id);
+  };
+  const byOrder = (x, y) => {
+    const cx = charOf(x), cy = charOf(y);
+    return (!cx - !cy) || cx.localeCompare(cy, undefined, { sensitivity: 'base' })
+      || bossOrder(x.b, y.b) || x.p.name.localeCompare(y.p.name);
+  };
   // The clear you were in for this boss this week, in that party. Its members say which
   // character you took and who came along.
   const myRun = (partyId, bossId) => (D.clearsByParty.get(partyId) || [])
