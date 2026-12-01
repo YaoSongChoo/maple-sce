@@ -205,6 +205,43 @@ function renderLogin() {
     </div>`;
 }
 
+/**
+ * Every target boss you still need this week, across all your parties, in one list.
+ * Done = you attended a clear of it in that party this week, so the same boss in two
+ * parties stays listed under each until you have done both. Sectors are left out.
+ */
+function bossesLeft(me, ws) {
+  if (!me) {
+    return `<div class="panel"><h2>Bosses left this week</h2>
+      <p class="small"><button type="button" class="link" data-act="actor">Tell me who you are</button> <span class="muted">to see what you still need</span></p></div>`;
+  }
+  const rows = [];
+  for (const p of S.data.parties) {
+    const members = D.membersByParty.get(p.id) || [];
+    if (!members.some((m) => m.person_id === me.id)) continue;
+    const attended = weekAttendance(p.id, ws);
+    for (const t of D.bossesByParty.get(p.id) || []) {
+      const b = D.bosses.get(t.boss_id);
+      if (!b || isSector(b) || attended.get(b.id)?.has(me.id)) continue;
+      const others = members.filter((m) => m.person_id !== me.id && !attended.get(b.id)?.has(m.person_id));
+      rows.push({ p, b, others });
+    }
+  }
+  rows.sort((x, y) => bossOrder(x.b, y.b) || x.p.name.localeCompare(y.p.name));
+  const body = rows.length
+    ? `<div class="stack">${rows.map(({ p, b, others }) => `<div class="check">
+        ${bossIcon(b.id)}
+        <span class="spacer">${esc(bossLabel(b.id))} <a class="tag" href="#/party/${p.id}">${esc(p.name)}</a>
+          <div class="muted small">${others.length
+            ? `with ${others.map((m) => esc(personName(m.person_id)) + (charIgn(m.default_char_id) ? ` (${esc(charIgn(m.default_char_id))})` : '')).join(', ')}`
+            : 'everyone else has done it'}</div></span>
+        <button class="icon primary" data-act="quick-clear" data-party="${p.id}" data-boss="${b.id}" title="Log clear now with the usual party">Clear</button>
+        <button class="icon" data-act="new-clear" data-party="${p.id}" data-boss="${b.id}" title="Pick members, time, note">Log…</button>
+      </div>`).join('')}</div>`
+    : '<p class="good">✅ All bosses done this week</p>';
+  return `<div class="panel"><h2>Bosses left this week</h2>${body}</div>`;
+}
+
 // ================= home =================
 function viewHome() {
   const me = myPerson();
@@ -221,6 +258,7 @@ function viewHome() {
     mine = `<p class="muted small">No person named “${esc(S.actor)}” yet. Add yourself in <a href="#/people">People</a> to see your balance.</p>`;
   }
   const ws = curWeekStart().toISOString();
+  const left = bossesLeft(me, ws);
   const cards = S.data.parties.map((p) => {
     const members = D.membersByParty.get(p.id) || [];
     // Bosses only. BMF has its own summary on the party page -- see sectorSummary().
@@ -236,15 +274,6 @@ function viewHome() {
     const icons = targets.length
       ? `<div class="todo-icons">${targets.map((b) => `<span class="todo-ic ${didIt(b) ? 'done' : ''}" title="${esc(bossLabel(b.id))}${didIt(b) ? ' — done' : ''}">${bossIcon(b.id, 34)}</span>`).join('')}</div>`
       : '';
-    // Who still needs each one, so you know who to message. Yours is implied, so list the others.
-    const contacts = me && todo.length
-      ? `<div class="todo-list">${todo.map((b) => {
-        const left = members.filter((m) => m.person_id !== me.id && !attended.get(b.id)?.has(m.person_id));
-        return `<div><b>${esc(bossLabel(b.id))}</b> ${left.length
-          ? `<span class="muted">with</span> ${left.map((m) => esc(personName(m.person_id)) + (charIgn(m.default_char_id) ? ` (${esc(charIgn(m.default_char_id))})` : '')).join(', ')}`
-          : '<span class="muted">— everyone else has done it</span>'}</div>`;
-      }).join('')}</div>`
-      : '';
     const needWho = !me && targets.length
       ? '<div class="small" style="margin-top:6px"><button type="button" class="link" data-act="actor">Tell me who you are</button> <span class="muted">to see what you still need</span></div>'
       : '';
@@ -258,7 +287,7 @@ function viewHome() {
       <div class="muted small">${members.length} members · ${targets.length
         ? `${targets.length - todo.length}/${targets.length} bosses${me ? ' by you' : ''} this week`
         : 'no target bosses'}</div>
-      ${icons}${contacts}${needWho}
+      ${icons}${needWho}
       <!-- Money, not bosses. Plain text, not amt(): the card is one big <a>, so an
            interactive amount inside it would navigate instead of expanding. -->
       <div class="small" style="margin-top:6px">${debtLabel(owedSums)
@@ -272,7 +301,7 @@ function viewHome() {
     ? `<h2 style="margin-top:14px">Your parties</h2>${grid(cards.filter((c) => c.meIn), 'You are not in any party yet.')}
       <h2 style="margin-top:18px">Other parties</h2>${grid(cards.filter((c) => !c.meIn), 'No other parties.')}`
     : grid(cards, 'No parties yet.');
-  return `${mine}
+  return `${mine}${left}
     <div class="row between"><h1>Parties</h1></div>
     <div class="panel" style="margin-top:10px">
       <form data-form="new-party" class="row">

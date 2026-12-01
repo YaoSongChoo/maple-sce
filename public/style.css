@@ -131,8 +131,6 @@ fieldset.drop-block { border: 1px solid var(--line); border-radius: var(--radius
 .todo-icons { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 8px; }
 /* Done ones stay in place rather than vanishing, so the row does not reflow as the week fills up. */
 .todo-ic.done { opacity: .3; filter: grayscale(1); }
-.todo-list { margin-top: 7px; font-size: .85rem; display: grid; gap: 3px; }
-.todo-list b { font-weight: 600; }
 
 /* ---- sectors (BMF): grouped apart from bosses, and who still owes a run ---- */
 .group-head { margin: 14px 0 6px; font-size: .8rem; text-transform: uppercase;
