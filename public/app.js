@@ -181,13 +181,14 @@ function render() {
   if (!S.data) return;
   const r = route();
   const navLink = (href, label, on) => `<a href="${href}" class="${on ? 'on' : ''}">${label}</a>`;
-  $nav.innerHTML = navLink('#/', 'Parties', ['home', 'party', 'clear'].includes(r.page)) +
+  $nav.innerHTML = navLink('#/', 'Main', r.page === 'home') +
+    navLink('#/parties', 'Parties', ['parties', 'party', 'clear'].includes(r.page)) +
     navLink('#/people', 'People', r.page === 'people') +
     navLink('#/admin', S.data.admin ? 'Admin ✓' : 'Admin', r.page === 'admin') +
     `<button type="button" class="link" data-act="actor" title="Change who you are">👤 ${esc(S.actor || 'who are you?')}</button>` +
     `<button type="button" class="link" data-act="theme" title="Toggle theme">◐</button>`;
-  const views = { home: viewHome, party: viewParty, clear: viewClear, people: viewPeople, admin: viewAdmin };
-  $app.innerHTML = (views[r.page] || viewHome)(r);
+  const views = { home: viewMain, parties: viewParties, party: viewParty, clear: viewClear, people: viewPeople, admin: viewAdmin };
+  $app.innerHTML = (views[r.page] || viewMain)(r);
 }
 
 // ================= login =================
@@ -223,18 +224,18 @@ function sectorRuns(ws) {
 }
 
 /**
- * Everything you still need this week, across all your parties, in one list.
+ * Every target in every party you are in this week -- done or not -- with counts on top.
  * Bosses: done = you attended a clear of it in that party this week, so the same boss in
- * two parties stays listed under each until you have done both.
+ * two parties needs doing in each.
  * Sectors (BMF): done = you ran it with any party this week -- see sectorRuns().
  */
-function bossesLeft(me, ws) {
+function weekList(me, ws) {
   if (!me) {
-    return `<div class="panel"><h2>Left this week</h2>
+    return `<div class="panel"><h2>This week</h2>
       <p class="small"><button type="button" class="link" data-act="actor">Tell me who you are</button> <span class="muted">to see what you still need</span></p></div>`;
   }
   const runs = sectorRuns(ws);
-  const bossRows = [], sectorRows = [], sectorsDone = new Map(); // boss_id -> party_id it was run with
+  const bossRows = [], sectorRows = [];
   for (const p of S.data.parties) {
     const members = D.membersByParty.get(p.id) || [];
     if (!members.some((m) => m.person_id === me.id)) continue;
@@ -244,38 +245,46 @@ function bossesLeft(me, ws) {
       if (!b) continue;
       if (isSector(b)) {
         const ran = runs.get(b.id) || new Map();
-        if (ran.has(me.id)) { sectorsDone.set(b.id, ran.get(me.id)); continue; }
-        sectorRows.push({ p, b, others: members.filter((m) => m.person_id !== me.id && !ran.has(m.person_id)) });
-      } else if (!attended.get(b.id)?.has(me.id)) {
-        bossRows.push({ p, b, others: members.filter((m) => m.person_id !== me.id && !attended.get(b.id)?.has(m.person_id)) });
+        sectorRows.push({ p, b, doneWith: ran.get(me.id) ?? null,
+          others: members.filter((m) => m.person_id !== me.id && !ran.has(m.person_id)) });
+      } else {
+        const went = attended.get(b.id);
+        bossRows.push({ p, b, doneWith: went?.has(me.id) ? p.id : null,
+          others: members.filter((m) => m.person_id !== me.id && !went?.has(m.person_id)) });
       }
     }
   }
+  if (!bossRows.length && !sectorRows.length) {
+    return `<div class="panel"><h2>This week</h2><p class="muted small">None of your parties has targets yet. Add them on the party's Setup tab.</p></div>`;
+  }
   const byOrder = (x, y) => bossOrder(x.b, y.b) || x.p.name.localeCompare(y.p.name);
-  const list = (rows) => `<div class="stack">${rows.sort(byOrder).map(({ p, b, others }) => `<div class="check">
-        ${bossIcon(b.id)}
-        <span class="spacer">${esc(bossLabel(b.id))} <a class="tag" href="#/party/${p.id}">${esc(p.name)}</a>
+  const row = ({ p, b, others, doneWith }) => {
+    const tag = `<a class="tag" href="#/party/${p.id}">${esc(p.name)}</a>`;
+    if (doneWith !== null) {
+      // A sector run with another party is done here too; say where.
+      const where = doneWith === p.id ? '' : `ran with <a href="#/party/${doneWith}">${esc(D.parties.get(doneWith)?.name || 'party')}</a>`;
+      return `<div class="check done"><span>✅</span>${bossIcon(b.id)}
+        <span class="spacer">${esc(bossLabel(b.id))} ${tag}${where ? `<div class="muted small">${where}</div>` : ''}</span></div>`;
+    }
+    return `<div class="check"><span>⬜</span>${bossIcon(b.id)}
+        <span class="spacer">${esc(bossLabel(b.id))} ${tag}
           <div class="muted small">${others.length
             ? `with ${others.map((m) => esc(personName(m.person_id)) + (charIgn(m.default_char_id) ? ` (${esc(charIgn(m.default_char_id))})` : '')).join(', ')}`
             : 'everyone else has done it'}</div></span>
         <button class="icon primary" data-act="quick-clear" data-party="${p.id}" data-boss="${b.id}" title="Log clear now with the usual party">Clear</button>
         <button class="icon" data-act="new-clear" data-party="${p.id}" data-boss="${b.id}" title="Pick members, time, note">Log…</button>
-      </div>`).join('')}</div>`;
-
-  if (!bossRows.length && !sectorRows.length) {
-    return '<div class="panel"><h2>Left this week</h2><p class="good">✅ All done this week</p></div>';
-  }
-  const bosses = bossRows.length ? list(bossRows) : '<p class="good">✅ All bosses done this week</p>';
-  const done = [...sectorsDone].map(([bossId, partyId]) => `<p class="good small">✅ ${esc(bossLabel(bossId))}, ran with
-      <a href="#/party/${partyId}">${esc(D.parties.get(partyId)?.name || 'party')}</a></p>`).join('');
-  const sectors = sectorRows.length || sectorsDone.size
-    ? `<h3 class="group-head">Sectors</h3>${sectorRows.length ? list(sectorRows) : ''}${done}`
-    : '';
-  return `<div class="panel"><h2>Left this week</h2>${bosses}${sectors}</div>`;
+      </div>`;
+  };
+  const count = (rows) => `${rows.filter((r) => r.doneWith !== null).length}/${rows.length}`;
+  const group = (head, rows) => rows.length
+    ? `<h3 class="group-head">${head}</h3><div class="stack">${rows.sort(byOrder).map(row).join('')}</div>` : '';
+  const totals = [bossRows.length && `Bosses (${count(bossRows)})`, sectorRows.length && `BMF (${count(sectorRows)})`].filter(Boolean).join(' · ');
+  return `<div class="panel"><div class="row between"><h2>This week</h2><span class="muted">${totals}</span></div>
+    ${group('Bosses', bossRows)}${group('BMF', sectorRows)}</div>`;
 }
 
-// ================= home =================
-function viewHome() {
+// ================= main =================
+function viewMain() {
   const me = myPerson();
   const all = debts();
   let mine = '';
@@ -289,8 +298,14 @@ function viewHome() {
   } else if (S.actor) {
     mine = `<p class="muted small">No person named “${esc(S.actor)}” yet. Add yourself in <a href="#/people">People</a> to see your balance.</p>`;
   }
+  return mine + weekList(me, curWeekStart().toISOString());
+}
+
+// ================= parties =================
+function viewParties() {
+  const me = myPerson();
+  const all = debts();
   const ws = curWeekStart().toISOString();
-  const left = bossesLeft(me, ws);
   const runs = sectorRuns(ws);
   const cards = S.data.parties.map((p) => {
     const members = D.membersByParty.get(p.id) || [];
@@ -301,7 +316,7 @@ function viewHome() {
     const meIn = !!me && members.some((m) => m.person_id === me.id);
     // Scoped to you in your own parties; anywhere else (or when we don't know who you are)
     // scoped to the party -- you can't owe a boss to a party you're not in. A sector you
-    // ran with any party counts here too, as in bossesLeft().
+    // ran with any party counts here too, as in weekList().
     const didIt = (b) => (!meIn ? attended.has(b.id)
       : isSector(b) ? !!runs.get(b.id)?.has(me.id) : !!attended.get(b.id)?.has(me.id));
     const todo = targets.filter((b) => !didIt(b));
@@ -337,7 +352,7 @@ function viewHome() {
     ? `<h2 style="margin-top:14px">Your parties</h2>${grid(cards.filter((c) => c.meIn), 'You are not in any party yet.')}
       <h2 style="margin-top:18px">Other parties</h2>${grid(cards.filter((c) => !c.meIn), 'No other parties.')}`
     : grid(cards, 'No parties yet.');
-  return `${mine}${left}
+  return `
     <div class="row between"><h1>Parties</h1></div>
     <div class="panel" style="margin-top:10px">
       <form data-form="new-party" class="row">
@@ -351,7 +366,7 @@ function viewHome() {
 // ================= party =================
 function viewParty(r) {
   const p = D.parties.get(r.id);
-  if (!p) return '<p>Party not found. <a href="#/">Back</a></p>';
+  if (!p) return '<p>Party not found. <a href="#/parties">Back</a></p>';
   const tab = r.tab || 'week';
   const tabs = [['week', 'This week'], ['clears', 'Clears'], ['owed', 'Who owes'], ['stats', 'Stats'], ['setup', 'Setup']];
   const body = { owed: partyOwed, week: partyWeek, clears: partyClears, stats: partyStats, setup: partySetup }[tab] || partyWeek;
@@ -582,7 +597,7 @@ function partySetup(p) {
 // ================= clear detail =================
 function viewClear(r) {
   const c = D.clears.get(r.id);
-  if (!c) return '<p>Clear not found (maybe deleted). <a href="#/">Back</a></p>';
+  if (!c) return '<p>Clear not found (maybe deleted). <a href="#/parties">Back</a></p>';
   const ms = clearMembers(c.id);
   const ds = clearDrops(c.id);
   const totalShares = ms.reduce((s, m) => s + (m.shares || 1), 0);
@@ -1005,7 +1020,7 @@ const acts = {
     run(async () => {
       await api('DELETE', `/parties/${el.dataset.id}`);
       adminCache = null;
-      if (el.dataset.back) location.hash = '#/';
+      if (el.dataset.back) location.hash = '#/parties';
     }, 'Party deleted'),
   restore: (el) => run(async () => { await api('POST', '/admin/restore', { table: el.dataset.table, id: Number(el.dataset.id) }); adminCache = null; }, 'Restored'),
   'admin-logout': () => { S.adminKey = ''; LS.removeItem('adminKey'); adminCache = null; run(async () => {}); },
