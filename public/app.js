@@ -8,6 +8,8 @@ const S = {
   actor: LS.getItem('actor') || '',
   data: null,
   weekOffset: 0,
+  // Main page "This week" filters: a character's IGN and a party id, '' = all. Kept per device.
+  weekFilter: { char: LS.getItem('weekChar') || '', party: LS.getItem('weekParty') || '' },
   authError: '',
 };
 let D = {}; // indexes built from S.data
@@ -295,12 +297,28 @@ function weekList(me, ws) {
         <button class="icon" data-act="new-clear" data-party="${p.id}" data-boss="${b.id}" title="Pick members, time, note">Log…</button>
       </div>`;
   };
+  // Filters. Options come from the rows themselves; a saved choice that no longer
+  // matches anything (character renamed, left the party) falls back to all.
+  const all = [...bossRows, ...sectorRows];
+  const charOpts = [...new Set(all.map(charOf).filter(Boolean))].sort((a, b) => a.localeCompare(b, undefined, { sensitivity: 'base' }));
+  const partyOpts = [...new Map(all.map((r) => [String(r.p.id), r.p.name]))].sort((a, b) => a[1].localeCompare(b[1]));
+  const fc = charOpts.includes(S.weekFilter.char) ? S.weekFilter.char : '';
+  const fp = partyOpts.some(([id]) => id === S.weekFilter.party) ? S.weekFilter.party : '';
+  const keep = (r) => (!fc || charOf(r) === fc) && (!fp || String(r.p.id) === fp);
+  const bosses = bossRows.filter(keep), sectors = sectorRows.filter(keep);
+  const select = (key, label, opts, val) => `<select data-change="week-filter" data-key="${key}" title="Filter by ${label.toLowerCase()}">
+      <option value="">All ${label === 'Character' ? 'characters' : 'parties'}</option>
+      ${opts.map(([v, t]) => `<option value="${esc(v)}" ${v === val ? 'selected' : ''}>${esc(t)}</option>`).join('')}</select>`;
+  const filters = `<div class="row" style="margin-top:6px">
+      ${select('char', 'Character', charOpts.map((c) => [c, c]), fc)}${select('party', 'Party', partyOpts, fp)}</div>`;
+
   const count = (rows) => `${rows.filter((r) => r.doneWith !== null).length}/${rows.length}`;
   const group = (head, rows) => rows.length
     ? `<h3 class="group-head">${head}</h3><div class="stack">${rows.sort(byOrder).map(row).join('')}</div>` : '';
-  const totals = [bossRows.length && `Bosses (${count(bossRows)})`, sectorRows.length && `BMF (${count(sectorRows)})`].filter(Boolean).join(' · ');
+  const totals = [bosses.length && `Bosses (${count(bosses)})`, sectors.length && `BMF (${count(sectors)})`].filter(Boolean).join(' · ');
   return `<div class="panel"><div class="row between"><h2>This week</h2><span class="muted">${totals}</span></div>
-    ${group('Bosses', bossRows)}${group('BMF', sectorRows)}</div>`;
+    ${filters}
+    ${bosses.length || sectors.length ? group('Bosses', bosses) + group('BMF', sectors) : '<p class="muted small">Nothing matches these filters.</p>'}</div>`;
 }
 
 // ================= main =================
@@ -1059,6 +1077,11 @@ document.addEventListener('click', (e) => {
 });
 
 const changes = {
+  'week-filter': (el) => {
+    S.weekFilter[el.dataset.key] = el.value;
+    LS.setItem(el.dataset.key === 'char' ? 'weekChar' : 'weekParty', el.value);
+    render();
+  },
   'default-char': (el) => run(() => api('PUT', `/parties/${el.dataset.party}/members/${el.dataset.person}`, { default_char_id: el.value ? Number(el.value) : null }), 'Saved'),
   pay: (el) => run(() => api('PUT', `/drops/${el.dataset.drop}/payouts/${el.dataset.person}`, { paid: el.checked }), el.checked ? 'Marked paid' : 'Marked owed'),
 };
