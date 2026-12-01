@@ -206,30 +206,53 @@ function renderLogin() {
 }
 
 /**
- * Every target boss you still need this week, across all your parties, in one list.
- * Done = you attended a clear of it in that party this week, so the same boss in two
- * parties stays listed under each until you have done both. Sectors are left out.
+ * Sector runs this week across every party: sector boss_id -> Map(person_id -> party_id).
+ * Sectors cap per character, so a run with any party counts everywhere.
+ */
+function sectorRuns(ws) {
+  const out = new Map();
+  for (const p of S.data.parties) {
+    for (const [bossId, people] of weekAttendance(p.id, ws)) {
+      if (!isSector(D.bosses.get(bossId))) continue;
+      let m = out.get(bossId);
+      if (!m) out.set(bossId, (m = new Map()));
+      for (const pid of people) if (!m.has(pid)) m.set(pid, p.id);
+    }
+  }
+  return out;
+}
+
+/**
+ * Everything you still need this week, across all your parties, in one list.
+ * Bosses: done = you attended a clear of it in that party this week, so the same boss in
+ * two parties stays listed under each until you have done both.
+ * Sectors (BMF): done = you ran it with any party this week -- see sectorRuns().
  */
 function bossesLeft(me, ws) {
   if (!me) {
-    return `<div class="panel"><h2>Bosses left this week</h2>
+    return `<div class="panel"><h2>Left this week</h2>
       <p class="small"><button type="button" class="link" data-act="actor">Tell me who you are</button> <span class="muted">to see what you still need</span></p></div>`;
   }
-  const rows = [];
+  const runs = sectorRuns(ws);
+  const bossRows = [], sectorRows = [], sectorsDone = new Map(); // boss_id -> party_id it was run with
   for (const p of S.data.parties) {
     const members = D.membersByParty.get(p.id) || [];
     if (!members.some((m) => m.person_id === me.id)) continue;
     const attended = weekAttendance(p.id, ws);
     for (const t of D.bossesByParty.get(p.id) || []) {
       const b = D.bosses.get(t.boss_id);
-      if (!b || isSector(b) || attended.get(b.id)?.has(me.id)) continue;
-      const others = members.filter((m) => m.person_id !== me.id && !attended.get(b.id)?.has(m.person_id));
-      rows.push({ p, b, others });
+      if (!b) continue;
+      if (isSector(b)) {
+        const ran = runs.get(b.id) || new Map();
+        if (ran.has(me.id)) { sectorsDone.set(b.id, ran.get(me.id)); continue; }
+        sectorRows.push({ p, b, others: members.filter((m) => m.person_id !== me.id && !ran.has(m.person_id)) });
+      } else if (!attended.get(b.id)?.has(me.id)) {
+        bossRows.push({ p, b, others: members.filter((m) => m.person_id !== me.id && !attended.get(b.id)?.has(m.person_id)) });
+      }
     }
   }
-  rows.sort((x, y) => bossOrder(x.b, y.b) || x.p.name.localeCompare(y.p.name));
-  const body = rows.length
-    ? `<div class="stack">${rows.map(({ p, b, others }) => `<div class="check">
+  const byOrder = (x, y) => bossOrder(x.b, y.b) || x.p.name.localeCompare(y.p.name);
+  const list = (rows) => `<div class="stack">${rows.sort(byOrder).map(({ p, b, others }) => `<div class="check">
         ${bossIcon(b.id)}
         <span class="spacer">${esc(bossLabel(b.id))} <a class="tag" href="#/party/${p.id}">${esc(p.name)}</a>
           <div class="muted small">${others.length
@@ -237,9 +260,18 @@ function bossesLeft(me, ws) {
             : 'everyone else has done it'}</div></span>
         <button class="icon primary" data-act="quick-clear" data-party="${p.id}" data-boss="${b.id}" title="Log clear now with the usual party">Clear</button>
         <button class="icon" data-act="new-clear" data-party="${p.id}" data-boss="${b.id}" title="Pick members, time, note">Log…</button>
-      </div>`).join('')}</div>`
-    : '<p class="good">✅ All bosses done this week</p>';
-  return `<div class="panel"><h2>Bosses left this week</h2>${body}</div>`;
+      </div>`).join('')}</div>`;
+
+  if (!bossRows.length && !sectorRows.length) {
+    return '<div class="panel"><h2>Left this week</h2><p class="good">✅ All done this week</p></div>';
+  }
+  const bosses = bossRows.length ? list(bossRows) : '<p class="good">✅ All bosses done this week</p>';
+  const done = [...sectorsDone].map(([bossId, partyId]) => `<p class="good small">✅ ${esc(bossLabel(bossId))}, ran with
+      <a href="#/party/${partyId}">${esc(D.parties.get(partyId)?.name || 'party')}</a></p>`).join('');
+  const sectors = sectorRows.length || sectorsDone.size
+    ? `<h3 class="group-head">Sectors</h3>${sectorRows.length ? list(sectorRows) : ''}${done}`
+    : '';
+  return `<div class="panel"><h2>Left this week</h2>${bosses}${sectors}</div>`;
 }
 
 // ================= home =================
