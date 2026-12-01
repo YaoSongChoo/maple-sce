@@ -245,12 +245,10 @@ function weekList(me, ws) {
       if (!b) continue;
       if (isSector(b)) {
         const ran = runs.get(b.id) || new Map();
-        sectorRows.push({ p, b, doneWith: ran.get(me.id) ?? null,
-          others: members.filter((m) => m.person_id !== me.id && !ran.has(m.person_id)) });
+        sectorRows.push({ p, b, members, doneWith: ran.get(me.id) ?? null, didIt: (pid) => ran.has(pid) });
       } else {
         const went = attended.get(b.id);
-        bossRows.push({ p, b, doneWith: went?.has(me.id) ? p.id : null,
-          others: members.filter((m) => m.person_id !== me.id && !went?.has(m.person_id)) });
+        bossRows.push({ p, b, members, doneWith: went?.has(me.id) ? p.id : null, didIt: (pid) => !!went?.has(pid) });
       }
     }
   }
@@ -258,19 +256,30 @@ function weekList(me, ws) {
     return `<div class="panel"><h2>This week</h2><p class="muted small">None of your parties has targets yet. Add them on the party's Setup tab.</p></div>`;
   }
   const byOrder = (x, y) => bossOrder(x.b, y.b) || x.p.name.localeCompare(y.p.name);
-  const row = ({ p, b, others, doneWith }) => {
+  // The clear you were in for this boss this week, in that party. Its members say which
+  // character you took and who came along.
+  const myRun = (partyId, bossId) => (D.clearsByParty.get(partyId) || [])
+    .find((c) => c.boss_id === bossId && weekKey(c.cleared_at) === ws && clearMembers(c.id).some((m) => m.person_id === me.id));
+  const named = (pid, cid) => esc(personName(pid)) + (charIgn(cid) ? ` (${esc(charIgn(cid))})` : '');
+  /** "You: <char> · Team: …" -- from the clear once done, else from the party's default characters. */
+  const crew = (rows, done) => {
+    const mine = rows.find((m) => m.person_id === me.id);
+    const team = rows.filter((m) => m.person_id !== me.id);
+    const ign = charIgn(mine?.char_id ?? mine?.default_char_id);
+    return `<div class="muted small">You: ${ign ? `<b>${esc(ign)}</b>` : 'no character set'}
+      · Team: ${team.length ? team.map((m) => named(m.person_id, m.char_id ?? m.default_char_id) + (done(m.person_id) ? ' ✅' : '')).join(', ') : 'just you'}</div>`;
+  };
+  const row = ({ p, b, members, doneWith, didIt }) => {
     const tag = `<a class="tag" href="#/party/${p.id}">${esc(p.name)}</a>`;
     if (doneWith !== null) {
-      // A sector run with another party is done here too; say where.
-      const where = doneWith === p.id ? '' : `ran with <a href="#/party/${doneWith}">${esc(D.parties.get(doneWith)?.name || 'party')}</a>`;
+      // A sector run with another party is done here too; say where, and show that run's team.
+      const where = doneWith === p.id ? '' : `<div class="muted small">ran with <a href="#/party/${doneWith}">${esc(D.parties.get(doneWith)?.name || 'party')}</a></div>`;
+      const run = myRun(doneWith, b.id);
       return `<div class="check done"><span>✅</span>${bossIcon(b.id)}
-        <span class="spacer">${esc(bossLabel(b.id))} ${tag}${where ? `<div class="muted small">${where}</div>` : ''}</span></div>`;
+        <span class="spacer">${esc(bossLabel(b.id))} ${tag}${where}${run ? crew(clearMembers(run.id), () => false) : ''}</span></div>`;
     }
     return `<div class="check"><span>⬜</span>${bossIcon(b.id)}
-        <span class="spacer">${esc(bossLabel(b.id))} ${tag}
-          <div class="muted small">${others.length
-            ? `with ${others.map((m) => esc(personName(m.person_id)) + (charIgn(m.default_char_id) ? ` (${esc(charIgn(m.default_char_id))})` : '')).join(', ')}`
-            : 'everyone else has done it'}</div></span>
+        <span class="spacer">${esc(bossLabel(b.id))} ${tag}${crew(members, didIt)}</span>
         <button class="icon primary" data-act="quick-clear" data-party="${p.id}" data-boss="${b.id}" title="Log clear now with the usual party">Clear</button>
         <button class="icon" data-act="new-clear" data-party="${p.id}" data-boss="${b.id}" title="Pick members, time, note">Log…</button>
       </div>`;
