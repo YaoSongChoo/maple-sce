@@ -265,11 +265,12 @@ function viewHome() {
     const targets = (D.bossesByParty.get(p.id) || []).map((t) => D.bosses.get(t.boss_id))
       .filter((b) => b && !isSector(b)).sort(bossOrder);
     const attended = weekAttendance(p.id, ws);
-    // Scoped to you when we know who you are, else to the party, so the card still says something.
-    const didIt = (b) => (me ? !!attended.get(b.id)?.has(me.id) : attended.has(b.id));
+    const meIn = !!me && members.some((m) => m.person_id === me.id);
+    // Scoped to you in your own parties; anywhere else (or when we don't know who you are)
+    // scoped to the party -- you can't owe a boss to a party you're not in.
+    const didIt = (b) => (meIn ? !!attended.get(b.id)?.has(me.id) : attended.has(b.id));
     const todo = targets.filter((b) => !didIt(b));
     const owedSums = sumByCur(all.filter((d) => d.clear.party_id === p.id));
-    const meIn = me && members.some((m) => m.person_id === me.id);
 
     const icons = targets.length
       ? `<div class="todo-icons">${targets.map((b) => `<span class="todo-ic ${didIt(b) ? 'done' : ''}" title="${esc(bossLabel(b.id))}${didIt(b) ? ' — done' : ''}">${bossIcon(b.id, 34)}</span>`).join('')}</div>`
@@ -285,7 +286,7 @@ function viewHome() {
     return { meIn, html: `<a class="panel${edge}" href="#/party/${p.id}" style="display:block;color:inherit;text-decoration:none">
       <div class="row between"><h2>${esc(p.name)}</h2>${meIn ? '<span class="chip me">you</span>' : ''}</div>
       <div class="muted small">${members.length} members · ${targets.length
-        ? `${targets.length - todo.length}/${targets.length} bosses${me ? ' by you' : ''} this week`
+        ? `${targets.length - todo.length}/${targets.length} bosses${meIn ? ' by you' : ''} this week`
         : 'no target bosses'}</div>
       ${icons}${needWho}
       <!-- Money, not bosses. Plain text, not amt(): the card is one big <a>, so an
